@@ -1,0 +1,53 @@
+name: debug-apk
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Engines for the Android build
+        run: bash tools/get-cores.sh android
+      - name: Add Aether core v2.5.0
+        run: |
+          set -euo pipefail
+          base=https://github.com/CluvexStudio/Aether/releases/download/v2.5.0
+          add_aether() {
+            asset=$1; abi=$2
+            curl -fsSL --retry 3 -o "$asset" "$base/$asset"
+            curl -fsSL --retry 3 -o "$asset.sha256" "$base/$asset.sha256"
+            sha256sum -c "$asset.sha256"
+            mkdir -p "aether-unpack-$abi" "app/src/main/jniLibs/$abi"
+            tar -xzf "$asset" -C "aether-unpack-$abi"
+            bin=$(find "aether-unpack-$abi" -type f -name aether | head -1)
+            test -n "$bin"
+            cp "$bin" "app/src/main/jniLibs/$abi/libaether.so"
+            chmod +x "app/src/main/jniLibs/$abi/libaether.so"
+          }
+          add_aether aether-android-arm64.tar.gz arm64-v8a
+          add_aether aether-android-armv7.tar.gz armeabi-v7a
+          add_aether aether-android-x86_64.tar.gz x86_64
+          ls -lh app/src/main/jniLibs/arm64-v8a/libaether.so
+      - name: Build debug APKs
+        run: ./gradlew --no-configuration-cache :app:assembleDebug
+      - name: Verify Aether core inside arm64 APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          ls -lh "$APK"
+          sha256sum "$APK"
+          unzip -l "$APK" | grep -F "lib/arm64-v8a/libaether.so"
+          cp "$APK" ZedSecure-aether-debug-arm64-v8a.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZedSecure-aether-debug-arm64
+          path: ZedSecure-aether-debug-arm64-v8a.apk
+          retention-days: 14

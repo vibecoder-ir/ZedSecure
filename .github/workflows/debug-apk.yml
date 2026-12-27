@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -53,3 +53,8 @@ jobs:
           name: ZedSecure-aether-debug-arm64
           path: ZedSecure-aether-debug-arm64-v8a.apk
           retention-days: 14
+      - name: Publish APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create aether-debug-v1 ZedSecure-aether-debug-arm64-v8a.apk --title "ZedSecure Aether debug" --notes "Original ZedSecure main + Aether core v2.5.0, debug arm64" || gh release upload aether-debug-v1 ZedSecure-aether-debug-arm64-v8a.apk --clobber
